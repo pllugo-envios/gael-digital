@@ -1,0 +1,14 @@
+CÓPIA DE TESTE do Dashboard SLA com o Gael aplicado.
+
+Endereço: https://pllugo-envios.github.io/gael-digital/teste/
+
+Diferenças em relação à ferramenta oficial:
+1. Selo "AMBIENTE DE TESTE" ao lado do título, para não confundir as abas.
+2. Escrita no Supabase bloqueada. Esta cópia LÊ os mesmos dados, mas não
+   grava nada: não salva importação, não atualiza tower_status nem
+   tower_snapshots, e o botão "Limpar Dados" não apaga nada.
+   Ou seja: importar relatórios aqui não tem efeito no banco.
+3. Uma linha a mais antes de </body>: o script do Gael.
+
+Quando aprovar, é só levar assets/gael/ e essa linha de script para o
+repositório sla-pllugo-dashboard. O resto do arquivo é idêntico.
