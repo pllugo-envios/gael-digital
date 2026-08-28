@@ -1,0 +1,8 @@
+Coloque aqui o arquivo gael.glb quando o modelo 3D estiver pronto.
+
+O index.html faz um HEAD em assets/models/gael.glb no boot:
+- se o arquivo existir, o renderer 3D (Three.js) assume o desenho do personagem;
+- se nao existir, ele usa o sistema 2.5D com as imagens de assets/gael/.
+
+Clipes de animacao esperados no GLB:
+Idle, Walk, Run, Wave, Think, Talk, Point, Celebrate, Jump, Alert, UseTablet

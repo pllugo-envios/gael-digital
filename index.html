@@ -1,0 +1,1573 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gael · Torre de Controle Pllugo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   PLLUGO · TORRE DE CONTROLE — tokens de design
+   Vermelho = marca (cromo da interface).
+   Laranja  = Gael. Só aparece onde o personagem toca a UI.
+   ============================================================ */
+:root{
+  --red:#E8261B;        /* vermelho Pllugo */
+  --red-deep:#B3170F;
+  --orange:#FF7A29;     /* pelagem do Gael */
+  --ink:#12161C;
+  --ink-2:#4A5361;
+  --ink-3:#8A94A3;
+  --line:#E4E7EC;
+  --canvas:#F4F6F8;
+  --card:#FFFFFF;
+  --ok:#0E9F6E;
+  --warn:#D97706;
+  --shadow-sm:0 1px 2px rgba(18,22,28,.06), 0 4px 14px rgba(18,22,28,.05);
+  --shadow-md:0 8px 30px rgba(18,22,28,.10);
+  --r:14px;
+  --floor: 168px;       /* altura da faixa de chão onde o Gael vive */
+  --display:'Bricolage Grotesque', 'Inter Tight', system-ui, sans-serif;
+  --body:'Inter Tight', system-ui, -apple-system, sans-serif;
+  --mono:'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--canvas); color:var(--ink);
+  font-family:var(--body); font-size:15px; line-height:1.45;
+  -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  overscroll-behavior-y:none;
+}
+
+/* ---------- Chão: o elemento-assinatura ----------
+   Faixa em perspectiva no rodapé. É o que ancora a sombra
+   e faz o sprite 2D ler como um corpo em um espaço real. */
+.floor{
+  position:fixed; left:0; right:0; bottom:0; height:var(--floor);
+  pointer-events:none; z-index:1; overflow:hidden;
+  background:linear-gradient(180deg,rgba(244,246,248,0) 0%,#EDF0F4 42%,#E6EAEF 100%);
+}
+.floor::before{
+  content:''; position:absolute; inset:auto 0 0 0; height:100%;
+  background-image:
+    repeating-linear-gradient(90deg,rgba(18,22,28,.055) 0 1px,transparent 1px 84px);
+  transform:perspective(280px) rotateX(62deg); transform-origin:bottom center;
+  opacity:.65;
+}
+.floor::after{
+  content:''; position:absolute; left:0; right:0; top:0; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(18,22,28,.14),transparent);
+}
+
+/* ---------- Cromo ---------- */
+.shell{position:relative; z-index:2; max-width:1180px; margin:0 auto; padding:22px 20px calc(var(--floor) + 40px)}
+.topbar{display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:26px}
+.brand{display:flex; align-items:center; gap:11px}
+.mark{width:30px; height:30px; flex:0 0 auto}
+.brand-name{font-family:var(--display); font-weight:800; font-size:19px; letter-spacing:-.02em}
+.brand-sub{font-size:12px; color:var(--ink-3); letter-spacing:.08em; text-transform:uppercase; font-weight:500}
+.spacer{flex:1}
+.chips{display:flex; gap:6px; background:#fff; border:1px solid var(--line); border-radius:999px; padding:4px}
+.chip{border:0; background:transparent; font:inherit; font-size:13px; font-weight:500; color:var(--ink-2);
+  padding:6px 14px; border-radius:999px; cursor:pointer; transition:background .18s, color .18s}
+.chip[aria-pressed="true"]{background:var(--ink); color:#fff}
+.clock{font-family:var(--mono); font-size:13px; color:var(--ink-2); background:#fff;
+  border:1px solid var(--line); border-radius:999px; padding:7px 14px}
+.clock b{color:var(--red); font-weight:500}
+
+/* ---------- Cabeçalho ---------- */
+.head{margin:0 0 20px}
+.head h1{font-family:var(--display); font-size:clamp(26px,4.4vw,40px); line-height:1.05;
+  letter-spacing:-.035em; font-weight:800; margin:0 0 6px}
+.head p{margin:0; color:var(--ink-2); max-width:52ch}
+
+/* ---------- Cards de indicador ---------- */
+.grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin-bottom:18px}
+.kpi{background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:16px 16px 14px;
+  box-shadow:var(--shadow-sm); position:relative; transition:box-shadow .25s, transform .25s, border-color .25s}
+.kpi .label{font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-3); font-weight:600}
+.kpi .value{font-family:var(--mono); font-size:30px; letter-spacing:-.03em; margin:8px 0 2px; font-weight:500}
+.kpi .foot{font-size:12.5px; color:var(--ink-2)}
+.kpi .foot i{font-style:normal; font-weight:600}
+.kpi .foot .up{color:var(--ok)} .kpi .foot .down{color:var(--red)} .kpi .foot .flat{color:var(--ink-3)}
+.kpi[data-tone="warn"] .value{color:var(--warn)}
+.kpi[data-tone="bad"] .value{color:var(--red)}
+
+/* Destaque quando o Gael aponta para o card */
+.kpi.gael-focus{border-color:var(--orange); box-shadow:0 0 0 3px rgba(255,122,41,.18), var(--shadow-md); transform:translateY(-2px)}
+.kpi.gael-focus::after{
+  content:''; position:absolute; inset:-5px; border:1.5px solid var(--orange); border-radius:18px;
+  animation:pulse 1.5s ease-out infinite; pointer-events:none}
+@keyframes pulse{0%{opacity:.75; transform:scale(1)} 100%{opacity:0; transform:scale(1.045)}}
+
+/* ---------- Cenários ---------- */
+.scenarios{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px}
+.scenarios .eyebrow{font-size:12px; text-transform:uppercase; letter-spacing:.07em; color:var(--ink-3); font-weight:600; margin-right:4px}
+.btn{font:inherit; font-size:13.5px; font-weight:500; border:1px solid var(--line); background:#fff; color:var(--ink);
+  padding:9px 15px; border-radius:10px; cursor:pointer; box-shadow:var(--shadow-sm);
+  transition:transform .15s, border-color .15s, background .15s}
+.btn:hover{border-color:#CDD3DC; transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn.primary{background:var(--red); border-color:var(--red); color:#fff}
+.btn.primary:hover{background:var(--red-deep); border-color:var(--red-deep)}
+:where(button,input,a):focus-visible{outline:2px solid var(--orange); outline-offset:2px}
+
+/* ---------- Camada do Gael ---------- */
+#gael-layer{position:fixed; inset:0; z-index:40; pointer-events:none}
+#gael-root{position:absolute; top:0; left:0; will-change:transform; transform:translate3d(-999px,-999px,0)}
+#gael-canvas{display:block; pointer-events:none}
+#gael-shadow{position:absolute; left:50%; border-radius:50%; pointer-events:none;
+  background:radial-gradient(ellipse at center, rgba(18,22,28,.34) 0%, rgba(18,22,28,.16) 45%, rgba(18,22,28,0) 72%);
+  will-change:transform,opacity}
+#gael-hit{position:absolute; cursor:grab; pointer-events:auto; touch-action:none; border-radius:40% 40% 34% 34%}
+#gael-hit.dragging{cursor:grabbing}
+.dust{position:absolute; width:7px; height:7px; border-radius:50%; background:rgba(18,22,28,.16); opacity:0; pointer-events:none}
+
+/* ---------- Balão ---------- */
+#gael-bubble{
+  position:absolute; top:0; left:0; max-width:min(330px,74vw); pointer-events:auto;
+  background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:16px;
+  padding:13px 16px; box-shadow:var(--shadow-md); font-size:14.5px; line-height:1.42;
+  opacity:0; transform:translate3d(-9999px,-9999px,0) scale(.92); transform-origin:bottom left;
+  will-change:transform,opacity; transition:opacity .18s ease;
+}
+#gael-bubble .tip{font-size:11px; text-transform:uppercase; letter-spacing:.08em; font-weight:700;
+  display:block; margin-bottom:4px; color:var(--orange)}
+#gael-bubble .caret{position:absolute; width:12px; height:12px; background:#fff; border:1px solid var(--line);
+  border-top:0; border-left:0; transform:rotate(45deg); bottom:-7px; left:26px}
+#gael-bubble[data-side="below"] .caret{bottom:auto; top:-7px; transform:rotate(225deg)}
+#gael-bubble[data-type="warning"]{border-color:#F5C877; background:#FFFCF5}
+#gael-bubble[data-type="warning"] .caret{border-color:#F5C877; background:#FFFCF5}
+#gael-bubble[data-type="warning"] .tip{color:var(--warn)}
+#gael-bubble[data-type="critical"]{border-color:#F3B3AF; background:#FFF7F6}
+#gael-bubble[data-type="critical"] .caret{border-color:#F3B3AF; background:#FFF7F6}
+#gael-bubble[data-type="critical"] .tip{color:var(--red)}
+#gael-bubble[data-type="success"]{border-color:#A7E1C8; background:#F5FDF9}
+#gael-bubble[data-type="success"] .caret{border-color:#A7E1C8; background:#F5FDF9}
+#gael-bubble[data-type="success"] .tip{color:var(--ok)}
+#gael-bubble[data-type="info"] .tip{color:var(--ink-3)}
+.cursor-blink{display:inline-block; width:2px; height:1em; background:var(--orange); vertical-align:-2px;
+  animation:cb .9s steps(1) infinite; margin-left:1px}
+@keyframes cb{50%{opacity:0}}
+
+/* ---------- Dock de conversa ---------- */
+.dock{position:fixed; z-index:45; left:50%; bottom:22px; transform:translateX(-50%);
+  display:flex; gap:8px; align-items:center; width:min(520px,calc(100vw - 32px));
+  background:rgba(255,255,255,.92); backdrop-filter:blur(10px);
+  border:1px solid var(--line); border-radius:14px; padding:7px 7px 7px 14px; box-shadow:var(--shadow-md)}
+.dock input{flex:1; border:0; background:transparent; font:inherit; font-size:14.5px; color:var(--ink); min-width:0}
+.dock input:focus{outline:none}
+.dock input::placeholder{color:var(--ink-3)}
+.dock .send{border:0; background:var(--ink); color:#fff; font:inherit; font-size:13.5px; font-weight:500;
+  padding:9px 16px; border-radius:9px; cursor:pointer; transition:background .15s}
+.dock .send:hover{background:#000}
+.icon-btn{border:1px solid var(--line); background:#fff; width:36px; height:36px; border-radius:9px;
+  cursor:pointer; display:grid; place-items:center; font-size:15px; line-height:1}
+
+/* ---------- Painel de demonstração ---------- */
+.demo{position:fixed; right:16px; bottom:16px; z-index:46; display:flex; flex-direction:column;
+  align-items:flex-end; gap:8px}
+.demo-panel{background:rgba(255,255,255,.94); backdrop-filter:blur(10px); border:1px solid var(--line);
+  border-radius:14px; box-shadow:var(--shadow-md); padding:12px; width:238px;
+  display:grid; grid-template-columns:1fr 1fr; gap:6px}
+.demo-panel[hidden]{display:none}
+.demo-panel h3{grid-column:1/-1; margin:0 0 2px; font-size:11px; letter-spacing:.09em; text-transform:uppercase;
+  color:var(--ink-3); font-weight:700}
+.demo-panel button{font:inherit; font-size:12.5px; padding:7px 6px; border-radius:8px; border:1px solid var(--line);
+  background:#fff; cursor:pointer}
+.demo-panel button:hover{border-color:var(--orange); color:var(--red)}
+.demo-toggle{display:flex; gap:8px}
+
+/* ---------- Loading ---------- */
+#loader{position:fixed; inset:0; z-index:100; background:var(--canvas); display:grid; place-items:center;
+  transition:opacity .5s ease}
+#loader .box{text-align:center; width:220px}
+#loader .bar{height:3px; background:var(--line); border-radius:2px; overflow:hidden; margin-top:16px}
+#loader .fill{height:100%; width:0%; background:var(--red); transition:width .25s ease}
+#loader .t{font-family:var(--mono); font-size:12px; color:var(--ink-3); margin-top:9px; letter-spacing:.04em}
+
+footer{color:var(--ink-3); font-size:12.5px; margin-top:18px}
+footer code{font-family:var(--mono); font-size:12px; background:#fff; border:1px solid var(--line);
+  padding:1px 5px; border-radius:5px}
+
+@media (max-width:640px){
+  :root{--floor:126px}
+  .dock{bottom:14px; width:calc(100vw - 24px)}
+  .demo{bottom:70px; right:12px}
+  .kpi .value{font-size:25px}
+}
+@media (prefers-reduced-motion: reduce){
+  .kpi.gael-focus::after{animation:none}
+  .cursor-blink{animation:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ============ CHÃO (assinatura visual) ============ -->
+<div class="floor" aria-hidden="true"></div>
+
+<!-- ============ INTERFACE DEMO ============ -->
+<div class="shell">
+  <div class="topbar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="11" cy="11" r="6.4" fill="#E8261B"/><circle cx="29" cy="11" r="6.4" fill="#E8261B"/>
+        <circle cx="20" cy="24" r="6.4" fill="#E8261B"/><circle cx="20" cy="35.5" r="3.6" fill="#FF7A29"/>
+      </svg>
+      <div>
+        <div class="brand-name">pllugo</div>
+        <div class="brand-sub">Torre de Controle</div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="chips" role="group" aria-label="Estação">
+      <button class="chip" aria-pressed="true" data-station="MAU">Mauá · MAU</button>
+      <button class="chip" aria-pressed="false" data-station="RBP">Ribeirão Pires · RBP</button>
+    </div>
+    <div class="clock"><b id="clock-station">MAU</b> · <span id="clock-time">--:--:--</span></div>
+  </div>
+
+  <div class="head">
+    <h1>Operação do dia, com o Gael de plantão.</h1>
+    <p>Ele acompanha os indicadores em tempo real, avisa quando algo sai da curva e mostra exatamente onde olhar.</p>
+  </div>
+
+  <div class="grid" id="kpis">
+    <div class="kpi" id="card-sla" data-tone="warn" data-gael="o SLA de entrega">
+      <div class="label">SLA de entrega</div><div class="value" id="v-sla">92,4%</div>
+      <div class="foot">meta 95% · <i class="down">−1,8 p.p.</i> vs ontem</div>
+    </div>
+    <div class="kpi" id="card-rota" data-gael="o volume em rota">
+      <div class="label">Em rota</div><div class="value" id="v-rota">1.284</div>
+      <div class="foot">38 motoristas · <i class="flat">saída 07:12</i></div>
+    </div>
+    <div class="kpi" id="card-entregues" data-gael="as entregas concluídas">
+      <div class="label">Entregues hoje</div><div class="value" id="v-ent">3.917</div>
+      <div class="foot"><i class="up">+12%</i> vs média de quinta</div>
+    </div>
+    <div class="kpi" id="card-risco" data-tone="bad" data-gael="os motoristas em risco">
+      <div class="label">Motoristas em risco</div><div class="value" id="v-risco">3</div>
+      <div class="foot">sem evolução há <i class="down">45 min</i></div>
+    </div>
+    <div class="kpi" id="card-pendencias" data-gael="as pendências de tratativa">
+      <div class="label">Pendências</div><div class="value" id="v-pend">47</div>
+      <div class="foot">J&amp;T 29 · iMile 18</div>
+    </div>
+  </div>
+
+  <div class="scenarios">
+    <span class="eyebrow">Cenários</span>
+    <button class="btn" data-scn="alerta">Simular alerta</button>
+    <button class="btn" data-scn="meta">Meta atingida</button>
+    <button class="btn" data-scn="tour">Tour pelos indicadores</button>
+    <button class="btn" data-scn="analise">Pedir uma análise</button>
+    <button class="btn primary" data-scn="chamar">Chamar o Gael</button>
+  </div>
+
+  <footer>
+    Protótipo do Gael Digital. Segure e arraste o personagem pela tela.
+    Console: <code>Gael.say('oi')</code>, <code>Gael.walkTo(400)</code>, <code>Gael.pointToElement('#card-sla')</code>.
+  </footer>
+</div>
+
+<!-- ============ CAMADA DO PERSONAGEM ============ -->
+<div id="gael-layer">
+  <div id="gael-root">
+    <div id="gael-shadow"></div>
+    <canvas id="gael-canvas"></canvas>
+    <div id="gael-hit" role="button" tabindex="0" aria-label="Gael, assistente da operação. Ative para conversar."></div>
+  </div>
+  <div id="gael-bubble" role="status" aria-live="polite"><span class="caret"></span><span id="gael-text"></span></div>
+</div>
+
+<!-- ============ DOCK ============ -->
+<div class="dock">
+  <input id="ask" type="text" autocomplete="off" placeholder="Pergunte ao Gael…" aria-label="Pergunte ao Gael">
+  <button class="send" id="send">Enviar</button>
+  <button class="icon-btn" id="sound" aria-pressed="false" title="Som">🔇</button>
+</div>
+
+<!-- ============ PAINEL DE DEMONSTRAÇÃO ============ -->
+<div class="demo">
+  <div class="demo-panel" id="demo-panel" hidden>
+    <h3>Estados</h3>
+    <button data-do="idle">Idle</button><button data-do="walk">Andar</button>
+    <button data-do="run">Correr</button><button data-do="think">Pensar</button>
+    <button data-do="analyze">Analisar</button><button data-do="wave">Acenar</button>
+    <button data-do="point">Apontar</button><button data-do="alert">Alerta</button>
+    <button data-do="success">Sucesso</button><button data-do="celebrate">Comemorar</button>
+    <button data-do="jump">Pular</button><button data-do="talk">Falar</button>
+  </div>
+  <div class="demo-toggle">
+    <button class="icon-btn" id="demo-btn" aria-expanded="false" title="Painel de testes">⚙</button>
+  </div>
+</div>
+
+<!-- ============ LOADING ============ -->
+<div id="loader"><div class="box">
+  <div class="brand-name" style="font-family:var(--display);font-size:22px">pllugo</div>
+  <div class="bar"><div class="fill" id="load-fill"></div></div>
+  <div class="t" id="load-t">preparando o Gael…</div>
+</div></div>
+
+<script>
+/* ==================================================================
+   GAEL DIGITAL — protótipo 1
+   Pllugo Envios · assistente operacional
+
+   Módulos:
+     GaelAssetManager           carga e catálogo de poses
+     GaelWebGLRenderer          sprite deformável (malha + vertex shader)
+     GaelDOMRenderer            fallback sem WebGL
+     GaelGLTFRenderer           caminho futuro para gael.glb
+     GaelPhysics                velocidade, gravidade, atrito, bounce
+     GaelAnimator               parâmetros procedurais + crossfade de pose
+     GaelStateMachine           20 estados com prioridade
+     GaelSpeech                 balão, digitação, posicionamento
+     GaelBehaviorController     ociosidade e autonomia
+     GaelInteractionController  ponteiro, hover, clique, drag
+     GaelSound                  efeitos sintetizados (mudo por padrão)
+     GaelAIAdapter              askGael() — hoje simulado
+     GaelCharacter              orquestrador + API pública (window.Gael)
+   ================================================================== */
+(() => {
+'use strict';
+
+/* ------------------------------------------------------------------
+   1. CONFIGURAÇÃO DE ASSETS — único lugar com nome de arquivo
+   ------------------------------------------------------------------ */
+const GAEL_ASSETS = {
+  basePath: 'assets/gael/',
+  ext: '.webp',                       // troque para '.png' se preferir PNG
+  model: 'assets/models/gael.glb',    // quando existir, assume o comando
+  poses: {
+    idle:        'gael-idle',        // segurando o tablet, olhando pra frente
+    thinking:    'gael-thinking',    // mão no queixo
+    analyzing:   'gael-analyzing',   // dedo em riste, explicando um dado
+    greeting:    'gael-greeting',    // aceno
+    pointing:    'gael-pointing',    // apontando para o lado
+    success:     'gael-success',     // joinha
+    celebrating: 'gael-celebrating', // punho erguido
+    alert:       'gael-alert'        // sério, tablet com risco operacional
+  },
+  // Linha dos olhos por pose (0 = pés, 1 = topo da arte). Usada na piscada.
+  eyeLine: { _default: 0.792 }
+};
+
+/* Estado -> pose. Vários estados compartilham a mesma arte. */
+const STATE_POSE = {
+  IDLE:'idle', THINKING:'thinking', ANALYZING:'analyzing', LISTENING:'idle',
+  TALKING:'analyzing', WALKING:'idle', RUNNING:'idle', HAPPY:'success',
+  CELEBRATING:'celebrating', ALERT:'alert', WARNING:'alert', POINTING:'pointing',
+  GREETING:'greeting', WORKING:'idle', CONFUSED:'thinking', SUCCESS:'success',
+  DRAGGING:'greeting', DROPPED:'idle', SLEEPY:'thinking', CURIOUS:'thinking'
+};
+
+/* Prioridade: nada de baixo peso interrompe um alerta em andamento. */
+const STATE_PRIORITY = {
+  IDLE:0, SLEEPY:0, WORKING:1, CURIOUS:1, WALKING:1, RUNNING:1, POINTING:2,
+  ANALYZING:2, HAPPY:2, SUCCESS:2, GREETING:2, CONFUSED:2, DROPPED:2,
+  THINKING:3, LISTENING:3, TALKING:4, DRAGGING:5, WARNING:5, ALERT:6, CELEBRATING:6
+};
+
+const SPRITE_AR = 600 / 816;            // largura/altura da arte normalizada
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ------------------------------------------------------------------
+   2. MATEMÁTICA, TWEEN E SPRING — próprios, sem GSAP
+   ------------------------------------------------------------------ */
+const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
+const lerp  = (a,b,t)=> a+(b-a)*t;
+const rand  = (a,b)=> a+Math.random()*(b-a);
+const pick  = a => a[(Math.random()*a.length)|0];
+/* suavização exponencial: mesmo resultado em 30 ou 144 FPS */
+const damp  = (cur,tgt,lambda,dt)=> lerp(cur,tgt,1-Math.exp(-lambda*dt));
+
+class Spring {
+  constructor(value=0,{stiffness=170,damping=18}={}){
+    this.v=value; this.target=value; this.vel=0; this.k=stiffness; this.d=damping;
+  }
+  set(v){ this.v=v; this.vel=0; this.target=v; }
+  step(dt){
+    const a=(this.target-this.v)*this.k - this.vel*this.d;
+    this.vel+=a*dt; this.v+=this.vel*dt; return this.v;
+  }
+}
+
+/* ------------------------------------------------------------------
+   3. ASSET MANAGER
+   ------------------------------------------------------------------ */
+class GaelAssetManager {
+  constructor(cfg){ this.cfg=cfg; this.images={}; this.keys=Object.keys(cfg.poses); }
+  url(k){ return this.cfg.basePath + this.cfg.poses[k] + this.cfg.ext; }
+  eyeLine(k){ return this.cfg.eyeLine[k] ?? this.cfg.eyeLine._default; }
+  load(onProgress){
+    let done=0; const total=this.keys.length;
+    return Promise.all(this.keys.map(k => new Promise(res=>{
+      const img=new Image();
+      img.decoding='async';
+      img.onload = img.onerror = () => { this.images[k]=img; done++; onProgress?.(done/total,k); res(); };
+      img.src=this.url(k);
+    }))).then(()=>this);
+  }
+  ok(){ return this.keys.every(k=>this.images[k] && this.images[k].naturalWidth>0); }
+}
+
+/* ------------------------------------------------------------------
+   4. RENDERER WEBGL
+   Malha 20x28 deformada no vertex shader. É o que separa
+   "PNG animada" de "personagem com corpo": respiração no torso,
+   piscada real, cauda com massa, squash & stretch com volume.
+   ------------------------------------------------------------------ */
+const VERT = `
+attribute vec2 aPos;                     /* x,y em 0..1 — y=0 são os pés */
+uniform float uFlip, uBreath, uBlink, uEyeY, uLean, uHeadX, uHeadY;
+uniform float uStretch, uTail, uBob, uWalk;
+uniform vec4  uQuad;                     /* x0,y0,w,h do sprite dentro do canvas */
+varying vec2 vUv;
+
+/* gaussiana: pow() com base negativa é indefinido em GLSL — sempre multiplicar */
+float gauss(float d, float s){ float t = d/s; return exp(-t*t); }
+
+void main(){
+  float ux = mix(aPos.x, 1.0 - aPos.x, uFlip);   /* espelho só na textura */
+  vUv = vec2(ux, 1.0 - aPos.y);
+
+  float x = aPos.x - 0.5;
+  float y = aPos.y;
+
+  /* respiração: o torso expande, a cabeça sobe um fio */
+  float torso = gauss(y-0.42, 0.20);
+  x *= 1.0 + uBreath*0.016*torso;
+  y += uBreath*0.005*smoothstep(0.30,1.0,y);
+
+  /* cauda: massa no quadrante inferior do lado das costas */
+  float tailMask = (1.0 - smoothstep(0.08,0.44,ux)) * gauss(y-0.33, 0.17);
+  x += uTail*0.055*tailMask*mix(1.0,-1.0,uFlip);
+  y += abs(uTail)*0.010*tailMask;
+
+  /* squash & stretch com volume preservado, ancorado nos pés */
+  y *= uStretch;
+  x /= max(uStretch, 0.40);
+
+  /* inércia: cisalhamento que cresce com a altura */
+  x += uLean * y * y;
+
+  /* cabeça: sobre-rotação, é o que dá o "olhar" */
+  float head = smoothstep(0.62,0.96,y);
+  x += uHeadX * head;
+  y += uHeadY * head;
+
+  /* contra-balanço do tronco durante a caminhada */
+  x += uWalk * 0.012 * smoothstep(0.22,1.0,y);
+
+  /* piscada: a faixa dos olhos colapsa na linha do olhar */
+  float eb = gauss(y-uEyeY, 0.030);
+  y -= (y-uEyeY) * uBlink * eb;
+
+  y += uBob;
+
+  vec2 q = vec2(uQuad.x + (x+0.5)*uQuad.z, uQuad.y + y*uQuad.w);
+  gl_Position = vec4(q*2.0-1.0, 0.0, 1.0);
+}`;
+
+const FRAG = `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uTexA, uTexB;
+uniform float uFade, uOpacity, uTintAmt;
+uniform vec3 uTint;
+void main(){
+  if (vUv.x<0.0||vUv.x>1.0||vUv.y<0.0||vUv.y>1.0) discard;
+  vec4 a = texture2D(uTexA, vUv);
+  vec4 b = texture2D(uTexB, vUv);
+  vec4 c = mix(a, b, uFade);            /* alpha pré-multiplicado: mix é correto, sem halo */
+  c.rgb = mix(c.rgb, uTint*c.a, uTintAmt);
+  gl_FragColor = c * uOpacity;
+}`;
+
+class GaelWebGLRenderer {
+  constructor(canvas, assets){ this.canvas=canvas; this.assets=assets; this.tex={}; this.lost=false; }
+
+  init(){
+    const opts={alpha:true, premultipliedAlpha:true, antialias:true, depth:false, stencil:false};
+    let gl=null;
+    try{ gl=this.canvas.getContext('webgl',opts)||this.canvas.getContext('experimental-webgl',opts); }catch(_){}
+    if(!gl) return false;
+    this.gl=gl;
+    this.canvas.addEventListener('webglcontextlost', e=>{ e.preventDefault(); this.lost=true; }, false);
+
+    const sh=(type,src)=>{ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
+      if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){ console.warn(gl.getShaderInfoLog(s)); return null; } return s; };
+    const vs=sh(gl.VERTEX_SHADER,VERT), fs=sh(gl.FRAGMENT_SHADER,FRAG);
+    if(!vs||!fs) return false;
+    const p=this.prog=gl.createProgram();
+    gl.attachShader(p,vs); gl.attachShader(p,fs); gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS)){ console.warn(gl.getProgramInfoLog(p)); return false; }
+    gl.useProgram(p);
+
+    /* malha */
+    const NX=20, NY=28, pos=[], idx=[];
+    for(let j=0;j<=NY;j++) for(let i=0;i<=NX;i++) pos.push(i/NX, j/NY);
+    for(let j=0;j<NY;j++) for(let i=0;i<NX;i++){
+      const a=j*(NX+1)+i, b=a+1, c=a+NX+1, d=c+1;
+      idx.push(a,b,c, b,d,c);
+    }
+    this.count=idx.length;
+    const vb=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,vb);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(pos),gl.STATIC_DRAW);
+    const loc=gl.getAttribLocation(p,'aPos');
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+    const ib=gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);
+
+    this.u={};
+    ['uFlip','uBreath','uBlink','uEyeY','uLean','uHeadX','uHeadY','uStretch','uTail','uBob',
+     'uWalk','uQuad','uFade','uOpacity','uTintAmt','uTint','uTexA','uTexB']
+      .forEach(n=> this.u[n]=gl.getUniformLocation(p,n));
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);      /* pré-multiplicado */
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.clearColor(0,0,0,0);
+
+    try{ for(const k of this.assets.keys) this.tex[k]=this.makeTexture(this.assets.images[k]); }
+    catch(e){ console.warn('textura falhou',e); return false; }
+
+    gl.uniform1i(this.u.uTexA,0); gl.uniform1i(this.u.uTexB,1);
+    gl.uniform3f(this.u.uTint, 1.0, 0.30, 0.20);
+    return true;
+  }
+
+  makeTexture(img){
+    const gl=this.gl, t=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,t);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    return t;
+  }
+
+  resize(cw,ch,dpr){
+    const w=Math.round(cw*dpr), h=Math.round(ch*dpr);
+    if(this.canvas.width!==w||this.canvas.height!==h){
+      this.canvas.width=w; this.canvas.height=h;
+      this.canvas.style.width=cw+'px'; this.canvas.style.height=ch+'px';
+      this.gl.viewport(0,0,w,h);
+    }
+  }
+
+  /* p = pacote de parâmetros produzido pelo GaelAnimator */
+  draw(p){
+    if(this.lost) return;
+    const gl=this.gl, u=this.u;
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,this.tex[p.poseA]);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,this.tex[p.poseB]||this.tex[p.poseA]);
+    gl.uniform1f(u.uFlip,p.flip); gl.uniform1f(u.uBreath,p.breath);
+    gl.uniform1f(u.uBlink,p.blink); gl.uniform1f(u.uEyeY,p.eyeY);
+    gl.uniform1f(u.uLean,p.lean); gl.uniform1f(u.uHeadX,p.headX);
+    gl.uniform1f(u.uHeadY,p.headY); gl.uniform1f(u.uStretch,p.stretch);
+    gl.uniform1f(u.uTail,p.tail); gl.uniform1f(u.uBob,p.bob);
+    gl.uniform1f(u.uWalk,p.walk); gl.uniform1f(u.uFade,p.fade);
+    gl.uniform1f(u.uTintAmt,p.tint);
+
+    /* rastro de movimento na corrida — dois passes baratos */
+    if(p.blur>0.01){
+      gl.uniform1f(u.uOpacity,0.22*p.blur);
+      gl.uniform4f(u.uQuad,p.quad[0]-p.blurDir*0.035,p.quad[1],p.quad[2],p.quad[3]);
+      gl.drawElements(gl.TRIANGLES,this.count,gl.UNSIGNED_SHORT,0);
+    }
+    gl.uniform4f(u.uQuad,p.quad[0],p.quad[1],p.quad[2],p.quad[3]);
+    gl.uniform1f(u.uOpacity,p.opacity);
+    gl.drawElements(gl.TRIANGLES,this.count,gl.UNSIGNED_SHORT,0);
+  }
+}
+
+/* ------------------------------------------------------------------
+   5. RENDERER DOM — fallback com a mesma API de draw()
+   ------------------------------------------------------------------ */
+class GaelDOMRenderer {
+  constructor(canvas, assets){
+    this.assets=assets;
+    const host=document.createElement('div');
+    host.style.cssText='position:absolute;left:0;top:0;pointer-events:none';
+    this.a=document.createElement('img'); this.b=document.createElement('img');
+    for(const el of [this.a,this.b]){
+      el.style.cssText='position:absolute;will-change:transform,opacity';
+      el.draggable=false; host.appendChild(el);
+    }
+    canvas.replaceWith(host); this.host=host;
+  }
+  init(){ return true; }
+  resize(cw,ch){ this.cw=cw; this.ch=ch; this.host.style.width=cw+'px'; this.host.style.height=ch+'px'; this._geo=''; }
+  draw(p){
+    const A=this.assets.images[p.poseA], B=this.assets.images[p.poseB];
+    /* mesma caixa do sprite usada pelo WebGL, para não mudar de escala no fallback */
+    const geo=p.quad.join(',');
+    if(geo!==this._geo){
+      this._geo=geo;
+      const w=p.quad[2]*this.cw, h=p.quad[3]*this.ch;
+      const left=p.quad[0]*this.cw, top=this.ch - p.quad[1]*this.ch - h;
+      for(const el of [this.a,this.b]){
+        el.style.width=w+'px'; el.style.height=h+'px';
+        el.style.left=left+'px'; el.style.top=top+'px';
+      }
+    }
+    if(A && this.a.src!==A.src) this.a.src=A.src;
+    if(B && this.b.src!==B.src) this.b.src=B.src;
+    const t = `translate3d(${p.headX*90}px, ${-p.bob*260}px,0) `+
+              `scale(${(1/Math.max(p.stretch,.4)).toFixed(3)}, ${p.stretch.toFixed(3)}) `+
+              `rotate(${(p.lean*26).toFixed(2)}deg) scaleX(${p.flip>.5?-1:1})`;
+    this.a.style.transformOrigin=this.b.style.transformOrigin='50% 99%';
+    this.a.style.transform=t; this.b.style.transform=t;
+    this.a.style.opacity=String((1-p.fade)*p.opacity);
+    this.b.style.opacity=String(p.fade*p.opacity);
+  }
+}
+
+/* ------------------------------------------------------------------
+   6. RENDERER GLTF — caminho futuro.
+   Mesma assinatura: trocar o renderer não toca no resto da aplicação.
+   ------------------------------------------------------------------ */
+class GaelGLTFRenderer {
+  static async available(url){
+    try{ const r=await fetch(url,{method:'HEAD'}); return r.ok; }catch(_){ return false; }
+  }
+  constructor(canvas,url){ this.canvas=canvas; this.url=url; }
+  async init(){
+    const THREE = await import('https://unpkg.com/three@0.163.0/build/three.module.js');
+    const { GLTFLoader } = await import('https://unpkg.com/three@0.163.0/examples/jsm/loaders/GLTFLoader.js');
+    this.THREE=THREE;
+    this.renderer=new THREE.WebGLRenderer({canvas:this.canvas,alpha:true,antialias:true});
+    this.scene=new THREE.Scene();
+    this.camera=new THREE.PerspectiveCamera(28,SPRITE_AR,0.1,50);
+    this.camera.position.set(0,1.1,4.4);
+    this.scene.add(new THREE.HemisphereLight(0xffffff,0x9aa4b2,2.1));
+    const key=new THREE.DirectionalLight(0xffffff,1.6); key.position.set(2,4,3); this.scene.add(key);
+    const gltf = await new GLTFLoader().loadAsync(this.url);
+    this.root=gltf.scene; this.scene.add(this.root);
+    this.mixer=new THREE.AnimationMixer(this.root);
+    this.clips={}; gltf.animations.forEach(c=> this.clips[c.name]=this.mixer.clipAction(c));
+    this.play('Idle'); return true;
+  }
+  /* clipes esperados: Idle Walk Run Wave Think Talk Point Celebrate Jump Alert UseTablet */
+  play(name){
+    const c=this.clips[name]||this.clips.Idle; if(!c||c===this.current) return;
+    if(this.current) this.current.fadeOut(0.25);
+    c.reset().fadeIn(0.25).play(); this.current=c;
+  }
+  resize(cw,ch,dpr){ this.renderer.setPixelRatio(dpr); this.renderer.setSize(cw,ch,false);
+    this.camera.aspect=cw/ch; this.camera.updateProjectionMatrix(); }
+  draw(p){
+    this.mixer.update(p.dt||0.016);
+    this.play(p.clip||'Idle');
+    if(this.root) this.root.rotation.y = (p.flip>.5?Math.PI:0) + p.headX*2.2;
+    this.renderer.render(this.scene,this.camera);
+  }
+}
+
+/* ------------------------------------------------------------------
+   7. FÍSICA
+   ------------------------------------------------------------------ */
+class GaelPhysics {
+  constructor(){
+    this.x=0; this.y=0; this.vx=0; this.vy=0;
+    this.gravity=2600; this.friction=0.90; this.grounded=true; this.groundY=0;
+  }
+  step(dt){
+    if(this.grounded) return;
+    this.vy += this.gravity*dt;
+    this.y  += this.vy*dt;
+    this.x  += this.vx*dt;
+    this.vx *= Math.pow(this.friction, dt*60);
+    if(this.y>=this.groundY){
+      this.y=this.groundY;
+      if(Math.abs(this.vy)>340){ this.vy*=-0.30; this.onBounce?.(); }
+      else { this.vy=0; this.vx=0; this.grounded=true; this.onLand?.(); }
+    }
+  }
+  jump(force=1000){ if(this.grounded){ this.grounded=false; this.vy=-force; this.onTakeoff?.(); } }
+  drop(vx=0,vy=0){ this.grounded=false; this.vx=vx; this.vy=vy; }
+}
+
+/* ------------------------------------------------------------------
+   8. STATE MACHINE
+   ------------------------------------------------------------------ */
+class GaelStateMachine {
+  constructor(onEnter){ this.state='IDLE'; this.since=0; this.onEnter=onEnter; this.lockUntil=0; }
+  set(next,{force=false}={}){
+    if(!STATE_POSE[next]) return false;
+    if(next===this.state){ this.since=0; return true; }
+    if(!force && performance.now()<this.lockUntil &&
+       (STATE_PRIORITY[next]??0) < (STATE_PRIORITY[this.state]??0)) return false;
+    const prev=this.state; this.state=next; this.since=0;
+    this.onEnter?.(next,prev); return true;
+  }
+  lock(ms){ this.lockUntil=performance.now()+ms; }
+}
+
+/* ------------------------------------------------------------------
+   9. ANIMATOR — traduz estado + física em parâmetros do shader
+   ------------------------------------------------------------------ */
+class GaelAnimator {
+  constructor(assets){
+    this.assets=assets;
+    this.poseA='idle'; this.poseB='idle'; this.fade=1; this.fadeSpeed=1/0.36;
+    this.t=0; this.blink=0; this.nextBlink=rand(1.5,4); this.blinkT=null;
+    this.headX=new Spring(0,{stiffness:120,damping:15});
+    this.headY=new Spring(0,{stiffness:120,damping:15});
+    this.stretch=new Spring(1,{stiffness:300,damping:16});
+    this.leanS=new Spring(0,{stiffness:150,damping:17});
+    this.tint=0; this.opacity=1; this.walkPhase=0; this.lastStep=0;
+  }
+  setPose(key,{instant=false}={}){
+    if(!key || key===this.poseB) return;
+    this.poseA = this.fade>=1 ? this.poseB : this.poseA;
+    this.poseB = key;
+    this.fade = instant ? 1 : 0;
+    if(instant) this.poseA=key;
+    else this.stretch.target=1.04;      /* pequeno "pop" na troca de pose */
+  }
+  pop(amount=0.09){ this.stretch.v=1+amount; this.stretch.vel=0; this.stretch.target=1; }
+  update(dt,ctx){
+    this.t+=dt;
+    if(this.fade<1){
+      this.fade=Math.min(1,this.fade+dt*this.fadeSpeed);
+      if(this.fade>=1){ this.poseA=this.poseB; this.stretch.target=1; }
+    }
+
+    /* piscada — o WebGL entrega isso; o fallback DOM não */
+    this.nextBlink-=dt;
+    if(this.nextBlink<=0 && this.blinkT===null){
+      this.blinkT=0; this.nextBlink=rand(2.4,6.2);
+      this.double = Math.random()<0.25;
+    }
+    if(this.blinkT!==null){
+      this.blinkT+=dt;
+      const dur=this.double?0.34:0.17;
+      const k=clamp(this.blinkT/dur,0,1);
+      this.blink = Math.abs(Math.sin(k*Math.PI*(this.double?2:1)))*0.62;
+      if(k>=1){ this.blink=0; this.blinkT=null; }
+    }
+
+    /* respiração: lenta parado, curta em movimento */
+    const rate = ctx.speed>40 ? 1.35 : 0.48;
+    this.breath = Math.sin(this.t*Math.PI*2*rate);
+
+    this.headX.step(dt); this.headY.step(dt);
+    this.leanS.step(dt); this.stretch.step(dt);
+
+    /* caminhada: dois apoios por ciclo + contra-balanço */
+    let bob=0, walk=0;
+    if(ctx.speed>18 && ctx.grounded){
+      const cyc = ctx.speed/(ctx.height*0.62);
+      this.walkPhase += dt*cyc*Math.PI*2;
+      bob  = Math.abs(Math.sin(this.walkPhase))*0.020*(ctx.running?1.7:1);
+      walk = Math.sin(this.walkPhase)*(ctx.running?1.3:0.8);
+      const s=Math.sin(this.walkPhase);
+      if(this.lastStep<0 && s>=0) ctx.onStep?.();
+      this.lastStep=s;
+    } else {
+      this.walkPhase = damp(this.walkPhase,0,6,dt);
+    }
+
+    const air = ctx.grounded ? 0 : clamp(-ctx.vy/900,-1,1);
+
+    return {
+      poseA:this.poseA, poseB:this.poseB, fade:this.fade,
+      flip: ctx.facing<0 ? 1 : 0,
+      breath:this.breath*(REDUCED?0.4:1),
+      blink:this.blink, eyeY:this.assets.eyeLine(this.poseB),
+      lean: clamp(this.leanS.v,-0.16,0.16),
+      headX:this.headX.v, headY:this.headY.v,
+      stretch: clamp(this.stretch.v + air*0.06, 0.74, 1.20),
+      tail: Math.sin(this.t*1.7)*0.35 + walk*0.5 + clamp(ctx.vx/900,-1,1),
+      bob, walk, tint:this.tint, opacity:this.opacity,
+      blur: ctx.running ? clamp((ctx.speed-320)/500,0,1) : 0,
+      blurDir: ctx.facing, dt
+    };
+  }
+}
+
+/* ------------------------------------------------------------------
+   10. SPEECH — balão que persegue a cabeça e nunca sai da tela
+   ------------------------------------------------------------------ */
+class GaelSpeech {
+  constructor(el,textEl){
+    this.el=el; this.textEl=textEl; this.visible=false;
+    this.full=''; this.shown=0; this.charT=0; this.holdT=0; this.holdFor=3000;
+    this.scale=new Spring(0.92,{stiffness:260,damping:20});
+    el.addEventListener('pointerdown',()=>this.skip());
+  }
+  say(text,{type='normal',tip=null,duration=null,typing=true}={}){
+    this.el.dataset.type=type;
+    this.full=text; this.shown=typing?0:text.length; this.charT=0; this.holdT=0;
+    this.tip = tip ?? ({warning:'Atenção',critical:'Crítico',success:'Boa',info:'Info'}[type] ?? null);
+    this.visible=true; this.el.style.opacity='1';
+    this.scale.target=1; this.scale.v=Math.min(this.scale.v,0.94);
+    this.holdFor = duration ?? clamp(2200 + text.length*46, 2600, 8200);
+    this.render();
+  }
+  skip(){ if(this.visible) { this.shown=this.full.length; this.render(); } }
+  hide(){ this.visible=false; this.scale.target=0.92; this.el.style.opacity='0'; }
+  get isTyping(){ return this.visible && this.shown<this.full.length; }
+  render(){
+    const txt=this.full.slice(0,this.shown).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+    this.textEl.innerHTML = (this.tip?`<span class="tip">${this.tip}</span>`:'') +
+      txt + (this.isTyping?'<span class="cursor-blink"></span>':'');
+    this._dirty=true;
+  }
+  update(dt,head,vw,vh){
+    this.scale.step(dt);
+    if(!this.visible && this.scale.v<0.935){
+      this.el.style.transform='translate3d(-9999px,-9999px,0)'; return;
+    }
+    if(this.isTyping){
+      this.charT+=dt;
+      const n=Math.floor(this.charT*46);              /* ~46 caracteres por segundo */
+      if(n>this.shown){ this.shown=Math.min(this.full.length,n); this.render(); }
+    } else if(this.visible){
+      this.holdT+=dt*1000;
+      if(this.holdT>this.holdFor) this.hide();
+    }
+    /* mede só quando o texto muda, não a cada frame */
+    if(this._dirty || this._w===undefined){
+      const r=this.el.getBoundingClientRect();
+      this._w=r.width||220; this._h=r.height||60; this._dirty=false;
+    }
+    const w=this._w, h=this._h;
+    let side='right', x=head.x+26;
+    if(x+w > vw-12){ side='left'; x=head.x-26-w; }
+    x=clamp(x,10,Math.max(10,vw-w-10));
+    let y=head.y-h-18;
+    if(y<10){ side='below'; y=head.y+22; }
+    y=clamp(y,10,Math.max(10,vh-h-10));
+    this.el.dataset.side=side;
+    const caret=this.el.querySelector('.caret');
+    const cx=clamp(head.x-x-6,14,Math.max(14,w-26));
+    caret.style.left=cx+'px'; caret.style.right='auto';
+    this.el.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0) scale(${this.scale.v.toFixed(3)})`;
+  }
+}
+
+/* ------------------------------------------------------------------
+   11. SOM — sintetizado, sem arquivos. Mudo por padrão.
+   ------------------------------------------------------------------ */
+class GaelSound {
+  constructor(){ this.muted=true; }
+  ctx(){ if(!this._c) this._c=new (window.AudioContext||window.webkitAudioContext)(); return this._c; }
+  tone(f,dur,type='sine',gain=0.05,slide=0){
+    if(this.muted) return;
+    try{
+      const c=this.ctx(); if(c.state==='suspended') c.resume();
+      const o=c.createOscillator(), g=c.createGain();
+      o.type=type; o.frequency.setValueAtTime(f,c.currentTime);
+      if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(40,f+slide),c.currentTime+dur);
+      g.gain.setValueAtTime(gain,c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001,c.currentTime+dur);
+      o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime+dur);
+    }catch(_){}
+  }
+  step(){ this.tone(rand(150,190),0.055,'triangle',0.020); }
+  click(){ this.tone(620,0.06,'square',0.026,-180); }
+  notify(){ this.tone(660,0.10,'sine',0.045); setTimeout(()=>this.tone(880,0.12,'sine',0.04),90); }
+  success(){ [523,659,784].forEach((f,i)=>setTimeout(()=>this.tone(f,0.16,'sine',0.045),i*90)); }
+  alert(){ [440,392].forEach((f,i)=>setTimeout(()=>this.tone(f,0.16,'sawtooth',0.032),i*150)); }
+  land(){ this.tone(110,0.10,'sine',0.045,-40); }
+}
+
+/* ------------------------------------------------------------------
+   12. ADAPTADOR DE IA — respostas simuladas.
+   Nenhuma chave de API no frontend: quando houver backend
+   (Supabase, n8n, WebSocket), só o corpo de ask() muda.
+   ------------------------------------------------------------------ */
+class GaelAIAdapter {
+  async ask(message){
+    await new Promise(r=>setTimeout(r, rand(700,1500)));
+    const m=message.toLowerCase();
+    if(/sla|prazo|atras/.test(m))
+      return {text:'SLA em 92,4%, 2,6 pontos abaixo da meta. A perda está concentrada na janela da tarde.', type:'warning', point:'#card-sla'};
+    if(/risco|motorista|parad/.test(m))
+      return {text:'Três motoristas sem bipe há mais de 45 minutos. O do setor Jardim Zaíra é o mais crítico.', type:'critical', point:'#card-risco'};
+    if(/pend|tratativa|extravio|insucesso/.test(m))
+      return {text:'47 pendências abertas: 29 na J&T e 18 na iMile. Metade é insucesso de endereço.', type:'info', point:'#card-pendencias'};
+    if(/entreg|volume|produtiv/.test(m))
+      return {text:'3.917 entregas concluídas, 12% acima da média de quinta. O ritmo está bom.', type:'success', point:'#card-entregues'};
+    if(/rota|saída|saida|carreg/.test(m))
+      return {text:'1.284 pacotes em rota com 38 motoristas. A saída fechou 07:12, dentro do previsto.', type:'info', point:'#card-rota'};
+    if(/oi|olá|ola|bom dia|boa tarde|boa noite|tudo bem/.test(m))
+      return {text:'Oi! Estou de olho na operação. Pergunte sobre SLA, rotas, risco ou pendências.', type:'normal'};
+    return {text:'Essa leitura ainda não está conectada. Por enquanto sei responder sobre SLA, em rota, entregues, motoristas em risco e pendências.', type:'normal'};
+  }
+}
+
+/* ------------------------------------------------------------------
+   13. COMPORTAMENTO AUTÔNOMO
+   ------------------------------------------------------------------ */
+class GaelBehaviorController {
+  constructor(g){ this.g=g; this.lastLines=[]; this.reset(); }
+  reset(){ this.idleT=0; this.nextMicro=rand(6,12); this.nextBig=rand(20,40);
+    this.nextWalk=rand(45,80); this.nextTalk=rand(90,160); }
+  freshLine(lines){
+    const opts=lines.filter(l=>!this.lastLines.includes(l));
+    const l=pick(opts.length?opts:lines);
+    this.lastLines.push(l); if(this.lastLines.length>3) this.lastLines.shift();
+    return l;
+  }
+  update(dt){
+    const g=this.g, st=g.sm.state;
+    if(['ALERT','WARNING','TALKING','LISTENING','THINKING','DRAGGING','CELEBRATING','POINTING'].includes(st)){
+      this.idleT=0; return;
+    }
+    if(g.moving || !g.physics.grounded) return;
+    this.idleT+=dt;
+
+    if(this.idleT>this.nextMicro && this.idleT<this.nextBig){
+      this.nextMicro=this.idleT+rand(7,14);
+      g.setState(pick(['WORKING','IDLE','CURIOUS']));
+      g.animator.pop(0.035);
+      g.gazeAt(g.pos.x+rand(-180,180), g.pos.y-g.height*0.9, 1400);
+    }
+    if(this.idleT>this.nextBig){
+      this.nextBig=this.idleT+rand(24,44);
+      const act=pick(['analyze','work','think','stretch']);
+      if(act==='analyze'){ g.setState('ANALYZING'); g.sm.lock(2200); }
+      else if(act==='think'){ g.setState('THINKING'); g.sm.lock(2400); }
+      else if(act==='work'){ g.setState('WORKING'); g.animator.pop(0.05); }
+      else { g.animator.stretch.target=1.05; setTimeout(()=>{ g.animator.stretch.target=1; },420); }
+      setTimeout(()=>{ if(!g.moving && !['TALKING','ALERT'].includes(g.sm.state)) g.setState('IDLE'); },2600);
+    }
+    if(this.idleT>this.nextWalk && !REDUCED){
+      this.nextWalk=this.idleT+rand(50,95);
+      const b=g.bounds();
+      g.walkTo(clamp(g.pos.x+rand(-260,260), b.min, b.max));
+    }
+    if(this.idleT>this.nextTalk){
+      this.nextTalk=this.idleT+rand(110,190);
+      g.setState('GREETING'); g.sm.lock(1600);
+      g.say(this.freshLine([
+        'Posso te ajudar com alguma análise?',
+        'Quer dar uma olhada nos indicadores?',
+        'Tem uma coisa no SLA que vale a pena olhar.',
+        'Se quiser, eu abro as pendências por transportadora.'
+      ]));
+      setTimeout(()=>{ if(g.sm.state==='GREETING') g.setState('IDLE'); },1800);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------
+   14. INTERAÇÃO — Pointer Events: mouse, caneta e toque no mesmo código
+   ------------------------------------------------------------------ */
+class GaelInteractionController {
+  constructor(g,hit){
+    this.g=g; this.hit=hit; this.drag=null; this.hover=false;
+
+    window.addEventListener('pointermove', e=>{
+      g.pointer.x=e.clientX; g.pointer.y=e.clientY; g.pointer.active=true;
+      if(this.drag) this.onDragMove(e);
+    }, {passive:true});
+
+    hit.addEventListener('pointerenter', ()=>{
+      if(this.hover) return; this.hover=true;
+      if(g.sm.state==='IDLE'||g.sm.state==='WORKING'){ g.setState('CURIOUS'); g.animator.pop(0.045); }
+    });
+    hit.addEventListener('pointerleave', ()=>{
+      this.hover=false; if(g.sm.state==='CURIOUS') g.setState('IDLE');
+    });
+
+    hit.addEventListener('pointerdown', e=>{
+      e.preventDefault();
+      hit.setPointerCapture(e.pointerId);
+      this.drag={id:e.pointerId, dx:e.clientX-g.pos.x, dy:e.clientY-g.pos.y,
+                 lx:e.clientX, ly:e.clientY, vx:0, vy:0, moved:0, t:performance.now()};
+      hit.classList.add('dragging');
+      g.stopMoving(); g.setState('DRAGGING',{force:true}); g.sm.lock(400);
+      g.physics.grounded=false; g.physics.vx=0; g.physics.vy=0;
+    });
+
+    const end = e=>{
+      if(!this.drag || e.pointerId!==this.drag.id) return;
+      const d=this.drag; this.drag=null; hit.classList.remove('dragging');
+      if(d.moved<8){                                   /* foi toque, não arrasto */
+        g.physics.grounded=true; g.physics.y=g.groundY; g.pos.y=g.groundY;
+        g.onTapped();
+      } else {
+        g.physics.drop(clamp(d.vx,-1400,1400), clamp(d.vy,-900,900));
+        g.setState('DROPPED',{force:true});
+      }
+      g.behavior.reset();
+    };
+    hit.addEventListener('pointerup', end);
+    hit.addEventListener('pointercancel', end);
+    hit.addEventListener('keydown', e=>{
+      if(e.key==='Enter'||e.key===' '){ e.preventDefault(); g.onTapped(); }
+    });
+
+    let rt; const onResize=()=>{ clearTimeout(rt); rt=setTimeout(()=>g.layout(),120); };
+    window.addEventListener('resize',onResize);
+    window.addEventListener('orientationchange',onResize);
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden) g.behavior.reset(); });
+  }
+  onDragMove(e){
+    const d=this.drag, g=this.g, now=performance.now();
+    const dt=Math.max(0.008,(now-d.t)/1000);
+    d.vx=(e.clientX-d.lx)/dt; d.vy=(e.clientY-d.ly)/dt;
+    d.moved += Math.abs(e.clientX-d.lx)+Math.abs(e.clientY-d.ly);
+    d.lx=e.clientX; d.ly=e.clientY; d.t=now;
+    const b=g.bounds();
+    g.pos.x=clamp(e.clientX-d.dx, b.min, b.max);
+    g.pos.y=clamp(e.clientY-d.dy, g.height*0.45, g.groundY);
+    g.physics.x=g.pos.x; g.physics.y=g.pos.y;
+    /* o corpo pende conforme a velocidade do arrasto */
+    g.animator.leanS.target=clamp(-d.vx/2600,-0.14,0.14);
+    g.animator.stretch.target=clamp(1+Math.abs(d.vy)/9000,1,1.10);
+  }
+}
+
+/* ------------------------------------------------------------------
+   15. PERSONAGEM — orquestra tudo e expõe a API pública
+   ------------------------------------------------------------------ */
+class GaelCharacter {
+  constructor(root,{assets,renderer,speech,sound}){
+    this.root=root; this.assets=assets; this.renderer=renderer; this.speech=speech; this.sound=sound;
+    this.animator=new GaelAnimator(assets);
+    this.physics=new GaelPhysics();
+    this.sm=new GaelStateMachine(s=>this.onState(s));
+    this.ai=new GaelAIAdapter();
+    this.pos={x:120,y:0}; this.facing=1; this.speed=0; this.velX=0;
+    this.moving=false; this.running=false; this.target=null;
+    this.pointer={x:innerWidth/2,y:innerHeight/2,active:false};
+    this.gaze=null;
+    this.memory={lastInteractionTime:0,lastPosition:null,lastMessage:'',lastState:'IDLE',interactionCount:0};
+    this.shadowEl=document.getElementById('gael-shadow');
+    this.hitEl=document.getElementById('gael-hit');
+    this.dust=[]; for(let i=0;i<6;i++){ const d=document.createElement('div'); d.className='dust';
+      root.appendChild(d); this.dust.push(d); }
+    this.dustI=0;
+    this.physics.onLand=()=>this.onLand();
+    this.physics.onTakeoff=()=>{ this.animator.stretch.v=1.16; this.animator.stretch.target=1; };
+    this.physics.onBounce=()=>{ this.animator.pop(0.07); this.sound.land(); };
+    this.behavior=new GaelBehaviorController(this);
+    this.interaction=new GaelInteractionController(this,this.hitEl);
+    this.layout();
+  }
+
+  /* --- geometria (nenhuma leitura de layout dentro do loop) --------- */
+  layout(){
+    const vw=innerWidth, vh=innerHeight;
+    const floor=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--floor'))||160;
+    let h=clamp(vh*0.42,180,460);
+    h=Math.min(h, vw*0.62, vh*0.52);
+    this.height=h; this.width=h*SPRITE_AR;
+    /* folga lateral para inclinação + olhar, e no topo para o stretch do salto */
+    this.canvasW=this.width*1.50; this.canvasH=h*1.30;
+    this.feetMargin=h*0.07;
+    this.dpr=Math.min(devicePixelRatio||1,2);
+    this.renderer.resize(this.canvasW,this.canvasH,this.dpr);
+
+    this.groundY = vh - Math.max(28, floor*0.36);
+    this.physics.groundY=this.groundY;
+    if(this.physics.grounded){ this.pos.y=this.groundY; this.physics.y=this.groundY; }
+    const b=this.bounds(); this.pos.x=clamp(this.pos.x,b.min,b.max);
+
+    /* área clicável: tronco + cabeça, não o retângulo inteiro */
+    const hw=this.width*0.52, hh=h*0.94;
+    Object.assign(this.hitEl.style,{
+      width:hw+'px', height:hh+'px',
+      left:((this.canvasW-hw)/2)+'px',
+      top:(this.canvasH-this.feetMargin-hh)+'px'
+    });
+    const sw=this.width*0.82;
+    Object.assign(this.shadowEl.style,{
+      width:sw+'px', height:(sw*0.20)+'px',
+      marginLeft:(-sw/2)+'px',
+      top:(this.canvasH-this.feetMargin-sw*0.09)+'px'
+    });
+    this.viewport={vw,vh};
+  }
+  bounds(){ const m=this.width*0.5+6; return {min:m, max:Math.max(m,innerWidth-m)}; }
+  head(){ return {x:this.pos.x+this.facing*this.width*0.10, y:this.pos.y-this.height*0.80}; }
+
+  /* --- estados ----------------------------------------------------- */
+  setState(s,opt){ if(this.sm.set(s,opt)){ this.memory.lastState=s; return true; } return false; }
+  onState(s){
+    this.animator.setPose(STATE_POSE[s]||'idle');
+    if(s==='ALERT'||s==='WARNING'){
+      this.animator.tint=0.10; this.sound.alert();
+      clearTimeout(this._tintT); this._tintT=setTimeout(()=>{ this.animator.tint=0; },900);
+    }
+    if(s==='CELEBRATING'||s==='SUCCESS') this.sound.success();
+  }
+
+  /* --- movimento --------------------------------------------------- */
+  moveTo(x,y,{run=false}={}){
+    const b=this.bounds();
+    this.target={x:clamp(x,b.min,b.max)};
+    this.running=run && !REDUCED;
+    this.moving=true;
+    this.facing=this.target.x>this.pos.x?1:-1;
+    this.setState(this.running?'RUNNING':'WALKING');
+    return new Promise(res=>{ this.arriveCb?.(); this.arriveCb=res; });
+  }
+  walkTo(x){ return this.moveTo(x,null,{run:false}); }
+  runTo(x){ return this.moveTo(x,null,{run:true}); }
+  stopMoving(){ this.moving=false; this.target=null; this.speed=0; this.velX=0;
+    const cb=this.arriveCb; this.arriveCb=null; cb?.(); }
+  turnLeft(){ this.facing=-1; }
+  turnRight(){ this.facing=1; }
+  faceTowards(x){ this.facing = x>=this.pos.x ? 1 : -1; }
+  jump(force=1000){ this.physics.x=this.pos.x; this.physics.y=this.pos.y; this.physics.jump(force); }
+  lookAt(x,y,hold=1600){ this.gazeAt(x,y,hold); }
+  gazeAt(x,y,hold=1600){ this.gaze={x,y,until:performance.now()+hold}; }
+
+  onStep(){ this.sound.step(); this.puff(); }
+  puff(){
+    if(REDUCED) return;
+    const d=this.dust[this.dustI=(this.dustI+1)%this.dust.length];
+    d.style.left=(this.canvasW/2 - this.facing*this.width*0.16 + rand(-6,6))+'px';
+    d.style.top=(this.canvasH-this.feetMargin-4)+'px';
+    d.animate([{opacity:.30,transform:'translate(0,0) scale(.6)'},
+               {opacity:0,transform:`translate(${-this.facing*rand(16,34)}px,${rand(-14,-4)}px) scale(1.5)`}],
+              {duration:rand(420,620),easing:'ease-out'});
+  }
+  onLand(){
+    this.animator.stretch.v=0.86; this.animator.stretch.target=1;
+    this.animator.leanS.target=0;
+    this.sound.land();
+    for(let i=0;i<3;i++) setTimeout(()=>this.puff(),i*40);
+    if(this.sm.state==='DROPPED'||this.sm.state==='DRAGGING'){
+      this.setState('CONFUSED',{force:true}); this.sm.lock(600);
+      setTimeout(()=>{ if(this.sm.state==='CONFUSED') this.setState('IDLE',{force:true}); },900);
+    }
+  }
+
+  /* --- fala -------------------------------------------------------- */
+  say(text,opt={}){
+    this.memory.lastMessage=text;
+    this.speech.say(text,opt);
+    if(!['ALERT','WARNING','CELEBRATING','DRAGGING','POINTING'].includes(this.sm.state)) this.setState('TALKING');
+    this.sound.notify();
+    const ms=(opt.duration ?? clamp(2200+text.length*46,2600,8200)) + text.length*22;
+    clearTimeout(this._sayT);
+    this._sayT=setTimeout(()=>{ if(this.sm.state==='TALKING') this.setState('IDLE',{force:true}); },ms);
+    return this;
+  }
+
+  /* --- comportamentos de alto nível -------------------------------- */
+  onTapped(){
+    this.memory.interactionCount++;
+    this.memory.lastInteractionTime=performance.now();
+    this.sound.click(); this.behavior.reset();
+    this.gazeAt(this.pointer.x,this.pointer.y,2600);
+    this.setState('GREETING',{force:true}); this.sm.lock(1200);
+    this.animator.pop(0.10);
+    const lines = this.memory.interactionCount===1
+      ? ['Olá! Como posso ajudar?']
+      : ['Pode falar, estou aqui.','Estou de olho na operação. O que você quer ver?',
+         'Quer que eu abra algum indicador?','Manda a pergunta.'];
+    this.say(this.behavior.freshLine(lines));
+    setTimeout(()=>{ if(this.sm.state==='GREETING') this.setState('IDLE'); },1400);
+  }
+
+  async think(text='Analisando os números…'){
+    this.setState('THINKING',{force:true}); this.sm.lock(1800);
+    this.say(text,{duration:1900});
+    await new Promise(r=>setTimeout(r,1500));
+    this.setState('ANALYZING',{force:true});
+    this.say('Encontrei algo. Pode perguntar o que quiser sobre o dia.',{type:'info'});
+  }
+
+  celebrate(msg='Meta atingida! Excelente trabalho.'){
+    this.stopMoving();
+    this.setState('CELEBRATING',{force:true}); this.sm.lock(2600);
+    this.jump(1020);
+    setTimeout(()=>this.say(msg,{type:'success',tip:'Meta'}),260);
+    setTimeout(()=>{ if(this.sm.state==='CELEBRATING') this.setState('SUCCESS',{force:true}); },2500);
+    setTimeout(()=>{ if(this.sm.state==='SUCCESS') this.setState('IDLE',{force:true}); },4400);
+  }
+
+  async alert(message,targetSel){
+    this.setState('ALERT',{force:true}); this.sm.lock(6000);
+    const el = targetSel && document.querySelector(targetSel);
+    if(el){
+      const r=el.getBoundingClientRect();
+      const cx=r.left+r.width/2;
+      await this.runTo(cx);
+      this.faceTowards(cx);
+      this.gazeAt(cx,r.top+r.height/2,5200);
+      this.setState('ALERT',{force:true});
+      this.focusElement(el,6200);
+    }
+    this.say(message,{type:'critical'});
+    clearTimeout(this._alertT);
+    this._alertT=setTimeout(()=>{ if(this.sm.state==='ALERT') this.setState('IDLE',{force:true}); },5400);
+  }
+
+  focusElement(el,ms=5200){
+    el.classList.add('gael-focus');
+    clearTimeout(el._gaelT);
+    el._gaelT=setTimeout(()=>el.classList.remove('gael-focus'),ms);
+  }
+
+  async pointToElement(sel,message,type='info'){
+    const el = typeof sel==='string' ? document.querySelector(sel) : sel;
+    if(!el) return;
+    const r=el.getBoundingClientRect();
+    const cx=r.left+r.width/2;
+    const b=this.bounds();
+    /* fica ao lado do card, nunca em cima */
+    const stand=clamp(cx-Math.min(this.width*0.60,150), b.min, b.max);
+    await this.walkTo(stand);
+    this.faceTowards(cx);
+    this.setState('POINTING',{force:true}); this.sm.lock(3600);
+    this.gazeAt(cx,r.top+r.height/2,4600);
+    this.focusElement(el,5400);
+    const label=el.dataset.gael||'este indicador';
+    this.say(message ?? `Olha ${label} aqui.`,{type});
+    clearTimeout(this._pointT);
+    this._pointT=setTimeout(()=>{ if(this.sm.state==='POINTING') this.setState('IDLE',{force:true}); },4400);
+  }
+
+  async ask(message){
+    this.behavior.reset();
+    this.setState('THINKING',{force:true}); this.sm.lock(2400);
+    this.say('Analisando…',{duration:1500});
+    const res=await this.ai.ask(message);
+    this.setState('ANALYZING',{force:true});
+    if(res.point) await this.pointToElement(res.point,res.text,res.type);
+    else this.say(res.text,{type:res.type});
+    return res;
+  }
+
+  wave(){
+    this.setState('GREETING',{force:true}); this.sm.lock(1300); this.animator.pop(0.08);
+    setTimeout(()=>{ if(this.sm.state==='GREETING') this.setState('IDLE'); },1400);
+  }
+  setMood(m){
+    const map={feliz:'HAPPY',serio:'ALERT',curioso:'CURIOUS',focado:'WORKING',sonolento:'SLEEPY'};
+    this.setState(map[m]||'IDLE',{force:true});
+  }
+
+  /* --- loop -------------------------------------------------------- */
+  update(dt){
+    const {vw,vh}=this.viewport;
+
+    /* deslocamento com aceleração e frenagem */
+    if(this.moving && this.target){
+      const maxV=(this.running?1.35:0.58)*this.height*1.5;
+      const dx=this.target.x-this.pos.x;
+      const dist=Math.abs(dx);
+      const brake=clamp(dist/(this.height*0.55),0,1);
+      const want=Math.sign(dx)*maxV*Math.max(brake,0.12);
+      this.velX=damp(this.velX,want,this.running?7:5.5,dt);
+      this.pos.x+=this.velX*dt;
+      this.speed=Math.abs(this.velX);
+      if(this.velX>2) this.facing=1; else if(this.velX<-2) this.facing=-1;
+      this.animator.leanS.target=clamp(this.velX/(this.height*9),-0.10,0.10);
+      if(dist<6 && this.speed<28){
+        this.pos.x=this.target.x; this.velX=0; this.speed=0;
+        this.moving=false; this.target=null;
+        this.animator.leanS.target=0;
+        this.animator.pop(0.045);                        /* overshoot ao parar */
+        if(this.sm.state==='WALKING'||this.sm.state==='RUNNING') this.setState('IDLE');
+        const cb=this.arriveCb; this.arriveCb=null; cb?.();
+      }
+    } else {
+      this.velX=damp(this.velX,0,8,dt);
+      this.speed=Math.abs(this.velX)<2?0:Math.abs(this.velX);
+      if(this.sm.state!=='DRAGGING') this.animator.leanS.target=damp(this.animator.leanS.target,0,6,dt);
+    }
+
+    /* física */
+    if(!this.physics.grounded && this.sm.state!=='DRAGGING'){
+      this.physics.step(dt);
+      const b=this.bounds();
+      this.pos.x=clamp(this.physics.x,b.min,b.max);
+      this.physics.x=this.pos.x;
+      this.pos.y=this.physics.y;
+    } else if(this.physics.grounded && this.pos.y!==this.groundY){
+      this.pos.y=damp(this.pos.y,this.groundY,12,dt);
+      if(Math.abs(this.pos.y-this.groundY)<0.5) this.pos.y=this.groundY;
+    }
+
+    /* olhar: alvo explícito > cursor próximo > deriva natural */
+    let gx=null, gy=null;
+    if(this.gaze && performance.now()<this.gaze.until){ gx=this.gaze.x; gy=this.gaze.y; }
+    else if(this.pointer.active){
+      const h=this.head();
+      if(Math.hypot(this.pointer.x-h.x,this.pointer.y-h.y) < Math.max(340,this.height*1.4)){
+        gx=this.pointer.x; gy=this.pointer.y;
+      }
+    }
+    if(gx!==null){
+      const h=this.head();
+      const nx=clamp((gx-h.x)/(this.width*2.6),-1,1);
+      const ny=clamp((gy-h.y)/(this.height*2.2),-1,1);
+      this.animator.headX.target=nx*0.055*(REDUCED?0.4:1);
+      this.animator.headY.target=-ny*0.016*(REDUCED?0.4:1);
+      if(!this.moving && this.sm.state!=='POINTING' && Math.abs(gx-this.pos.x)>this.width*0.6) this.faceTowards(gx);
+    } else {
+      const t=performance.now()/1000;
+      this.animator.headX.target=REDUCED?0:Math.sin(t*0.31)*0.014;
+      this.animator.headY.target=0;
+    }
+
+    /* animator -> shader */
+    const ctx={ speed:this.speed, running:this.running, height:this.height,
+      grounded:this.physics.grounded, facing:this.facing, vx:this.velX, vy:this.physics.vy,
+      onStep:()=>this.onStep() };
+    const p=this.animator.update(dt,ctx);
+    p.quad=[ ((this.canvasW-this.width)/2)/this.canvasW, this.feetMargin/this.canvasH,
+             this.width/this.canvasW, this.height/this.canvasH ];
+    p.clip = this.running?'Run':(this.moving?'Walk':
+      ({THINKING:'Think',TALKING:'Talk',POINTING:'Point',ALERT:'Alert',
+        CELEBRATING:'Celebrate',GREETING:'Wave',WORKING:'UseTablet'}[this.sm.state]||'Idle'));
+    this.renderer.draw(p);
+
+    /* um único transform por frame */
+    const tx=Math.round(this.pos.x-this.canvasW/2);
+    const ty=Math.round(this.pos.y-(this.canvasH-this.feetMargin));
+    this.root.style.transform=`translate3d(${tx}px,${ty}px,0)`;
+
+    /* sombra: encolhe e clareia com a altura do salto */
+    const air=clamp((this.groundY-this.pos.y)/(this.height*0.8),0,1);
+    this.shadowEl.style.transform=
+      `translate3d(0,${(air*this.height*0.03).toFixed(1)}px,0) scale(${(1-air*0.42).toFixed(3)},${(1-air*0.5).toFixed(3)})`;
+    this.shadowEl.style.opacity=(0.95-air*0.55).toFixed(2);
+
+    this.speech.update(dt,this.head(),vw,vh);
+    this.behavior.update(dt);
+    this.sm.since+=dt;
+    this.memory.lastPosition={x:this.pos.x,y:this.pos.y};
+  }
+
+  /* --- entrada em cena --------------------------------------------- */
+  async enter(){
+    this.pos.x=-this.width; this.pos.y=this.groundY;
+    this.animator.setPose('idle',{instant:true});
+    await new Promise(r=>setTimeout(r,200));
+    await this.runTo(clamp(innerWidth*0.20, this.bounds().min+40, this.bounds().max));
+    this.animator.stretch.v=0.90; this.animator.stretch.target=1;    /* derrapagem */
+    this.puff(); this.puff();
+    await new Promise(r=>setTimeout(r,200));
+    this.faceTowards(innerWidth/2);
+    this.gazeAt(innerWidth/2, innerHeight*0.42, 3200);
+    this.wave();
+    this.say('Olá! Eu sou o Gael. Vamos acompanhar a operação?',{duration:4200});
+  }
+}
+
+/* ------------------------------------------------------------------
+   16. BOOT
+   ------------------------------------------------------------------ */
+const loader=document.getElementById('loader');
+const fill=document.getElementById('load-fill');
+const loadT=document.getElementById('load-t');
+
+(async function boot(){
+  const assets=new GaelAssetManager(GAEL_ASSETS);
+  await assets.load(p=>{ fill.style.width=Math.round(p*100)+'%'; });
+
+  if(!assets.ok()){
+    loadT.textContent='não encontrei as imagens em '+GAEL_ASSETS.basePath;
+    fill.style.background='#D97706';
+    return;
+  }
+  loadT.textContent='montando o personagem…';
+
+  const canvas=document.getElementById('gael-canvas');
+  const root=document.getElementById('gael-root');
+  let renderer=null;
+
+  /* Se gael.glb existir, ele assume. Senão WebGL 2.5D. Senão DOM. */
+  if(await GaelGLTFRenderer.available(GAEL_ASSETS.model)){
+    try{ renderer=new GaelGLTFRenderer(canvas,GAEL_ASSETS.model); await renderer.init(); }
+    catch(e){ console.warn('gael.glb falhou, voltando para 2.5D',e); renderer=null; }
+  }
+  if(!renderer){
+    const gl=new GaelWebGLRenderer(canvas,assets);
+    if(gl.init()) renderer=gl;
+    else { renderer=new GaelDOMRenderer(canvas,assets); renderer.init(); }
+  }
+
+  const speech=new GaelSpeech(document.getElementById('gael-bubble'),document.getElementById('gael-text'));
+  const sound=new GaelSound();
+  const gael=new GaelCharacter(root,{assets,renderer,speech,sound});
+
+  /* ---------------- API pública ---------------- */
+  window.Gael = {
+    character:gael,
+    get position(){ return gael.pos; },
+    get state(){ return gael.sm.state; },
+    say:(t,o)=>gael.say(t,o),
+    walkTo:x=>gael.walkTo(x),
+    runTo:x=>gael.runTo(x),
+    moveTo:(x,y,o)=>gael.moveTo(x,y,o),
+    jump:f=>gael.jump(f),
+    wave:()=>gael.wave(),
+    turnLeft:()=>gael.turnLeft(),
+    turnRight:()=>gael.turnRight(),
+    lookAt:(x,y)=>gael.lookAt(x,y),
+    pointAt:(x,y)=>{ gael.faceTowards(x); gael.setState('POINTING',{force:true}); gael.gazeAt(x,y,3000); },
+    pointToElement:(el,msg,type)=>gael.pointToElement(el,msg,type),
+    alert:(msg,sel)=>gael.alert(msg,sel),
+    celebrate:msg=>gael.celebrate(msg),
+    think:t=>gael.think(t),
+    ask:m=>gael.ask(m),
+    setMood:m=>gael.setMood(m),
+    setState:s=>gael.setState(s,{force:true}),
+    mute:v=>{ sound.muted=(v!==false); }
+  };
+
+  /* ---------------- Event bus ----------------
+     O dashboard não precisa conhecer o Gael: só dispara eventos. */
+  document.addEventListener('gael:alert', e=>Gael.alert(e.detail.message,e.detail.target));
+  document.addEventListener('gael:success', e=>Gael.celebrate(e.detail?.message));
+  document.addEventListener('gael:say', e=>Gael.say(e.detail.message,e.detail));
+  document.addEventListener('gael:point', e=>Gael.pointToElement(e.detail.target,e.detail.message,e.detail.type));
+
+  /* ---------------- Loop único ---------------- */
+  let last=performance.now();
+  (function frame(now){
+    const dt=Math.min(0.05,(now-last)/1000); last=now;
+    if(!document.hidden) gael.update(dt);
+    requestAnimationFrame(frame);
+  })(last);
+
+  loader.style.opacity='0';
+  setTimeout(()=>loader.remove(),520);
+  gael.enter();
+
+  /* ================= UI da demonstração ================= */
+  const $=s=>document.querySelector(s);
+
+  setInterval(()=>{ $('#clock-time').textContent=new Date().toLocaleTimeString('pt-BR'); },1000);
+
+  document.querySelectorAll('.chip').forEach(c=> c.addEventListener('click',()=>{
+    document.querySelectorAll('.chip').forEach(o=>o.setAttribute('aria-pressed','false'));
+    c.setAttribute('aria-pressed','true');
+    const rbp = c.dataset.station==='RBP';
+    $('#clock-station').textContent=c.dataset.station;
+    $('#v-sla').textContent = rbp?'96,1%':'92,4%';
+    $('#v-rota').textContent= rbp?'742':'1.284';
+    $('#v-ent').textContent = rbp?'2.108':'3.917';
+    $('#v-risco').textContent= rbp?'0':'3';
+    $('#v-pend').textContent= rbp?'12':'47';
+    $('#card-sla').dataset.tone = rbp?'':'warn';
+    $('#card-risco').dataset.tone = rbp?'':'bad';
+    const r=c.getBoundingClientRect();
+    gael.gazeAt(r.left+r.width/2, r.top+r.height/2, 2200);
+    gael.say(rbp?'Ribeirão Pires está limpa hoje. SLA em 96,1%.'
+                :'Voltando para Mauá. Aqui tem coisa para olhar.',{type:rbp?'success':'info'});
+  }));
+
+  document.querySelectorAll('[data-scn]').forEach(b=> b.addEventListener('click',()=>{
+    sound.click();
+    switch(b.dataset.scn){
+      case 'alerta':
+        document.dispatchEvent(new CustomEvent('gael:alert',{detail:{
+          message:'Três motoristas estão há 45 minutos sem evolução. Se ninguém acionar agora, o SLA da tarde cai.',
+          target:'#card-risco'}}));
+        break;
+      case 'meta':
+        $('#v-sla').textContent='95,3%'; $('#card-sla').dataset.tone='';
+        document.dispatchEvent(new CustomEvent('gael:success',{detail:{
+          message:'Meta batida: o SLA fechou em 95,3%. Excelente trabalho!'}}));
+        break;
+      case 'tour': runTour(); break;
+      case 'analise': gael.ask('como está o SLA hoje?'); break;
+      case 'chamar': {
+        gael.behavior.reset();
+        const mid=clamp(innerWidth*0.5, gael.bounds().min, gael.bounds().max);
+        gael.runTo(mid).then(()=>{ gael.wave(); gael.say('Cheguei. O que você quer ver?'); });
+        break;
+      }
+    }
+  }));
+
+  async function runTour(){
+    const steps=[
+      ['#card-sla','O SLA está em 92,4% para uma meta de 95%. A perda se concentra na janela da tarde.','warning'],
+      ['#card-rota','1.284 pacotes em rota com 38 motoristas. A saída fechou 07:12.','info'],
+      ['#card-risco','Aqui é o que me preocupa: três motoristas sem bipe há 45 minutos.','critical'],
+      ['#card-pendencias','47 pendências abertas, 29 delas na J&T. Metade é insucesso de endereço.','info']
+    ];
+    for(const [sel,msg,type] of steps){
+      await gael.pointToElement(sel,msg,type);
+      await new Promise(r=>setTimeout(r,3800));
+    }
+    gael.setState('SUCCESS',{force:true});
+    gael.say('Esse é o retrato do dia. Qualquer indicador, é só pedir.',{type:'success'});
+  }
+
+  /* chat */
+  const ask=$('#ask'), send=$('#send');
+  const dockGaze=()=>{ const r=ask.getBoundingClientRect();
+    gael.gazeAt(r.left+r.width/2, r.top+r.height/2, 2600); };
+  ask.addEventListener('focus',()=>{
+    gael.behavior.reset(); dockGaze();
+    gael.setState('LISTENING',{force:true});
+    const r=ask.getBoundingClientRect(), b=gael.bounds();
+    const want=clamp(r.left-gael.width*0.35, b.min, b.max);
+    if(Math.abs(want-gael.pos.x)>gael.width*0.9){
+      gael.walkTo(want).then(()=>{
+        gael.faceTowards(r.left+r.width/2);
+        gael.setState('LISTENING',{force:true});
+      });
+    }
+  });
+  ask.addEventListener('input',()=>{ dockGaze(); gael.setState('LISTENING'); });
+  ask.addEventListener('blur',()=>{ if(gael.sm.state==='LISTENING') gael.setState('IDLE',{force:true}); });
+  const submit=()=>{ const v=ask.value.trim(); if(!v) return; ask.value=''; sound.click(); gael.ask(v); };
+  send.addEventListener('click',submit);
+  ask.addEventListener('keydown',e=>{ if(e.key==='Enter') submit(); });
+
+  /* som */
+  const soundBtn=$('#sound');
+  soundBtn.addEventListener('click',()=>{
+    sound.muted=!sound.muted;
+    soundBtn.textContent=sound.muted?'🔇':'🔊';
+    soundBtn.setAttribute('aria-pressed',String(!sound.muted));
+    if(!sound.muted) sound.notify();
+  });
+
+  /* painel de testes */
+  const panel=$('#demo-panel'), demoBtn=$('#demo-btn');
+  demoBtn.addEventListener('click',()=>{
+    const open=panel.hasAttribute('hidden');
+    if(open) panel.removeAttribute('hidden'); else panel.setAttribute('hidden','');
+    demoBtn.setAttribute('aria-expanded',String(open));
+  });
+  panel.addEventListener('click',e=>{
+    const d=e.target.dataset.do; if(!d) return;
+    const b=gael.bounds();
+    ({
+      idle:()=>gael.setState('IDLE',{force:true}),
+      walk:()=>gael.walkTo(rand(b.min,b.max)),
+      run:()=>gael.runTo(rand(b.min,b.max)),
+      think:()=>gael.think(),
+      analyze:()=>{ gael.setState('ANALYZING',{force:true});
+        gael.say('Cruzando bipes com a janela de SLA…',{type:'info'}); },
+      wave:()=>gael.wave(),
+      point:()=>gael.pointToElement('#card-sla'),
+      alert:()=>gael.alert('SLA abaixo de 90% na última hora.','#card-sla'),
+      success:()=>{ gael.setState('SUCCESS',{force:true}); gael.say('Tudo dentro do previsto.',{type:'success'}); },
+      celebrate:()=>gael.celebrate(),
+      jump:()=>gael.jump(),
+      talk:()=>gael.say('Posso abrir o detalhe por motorista, por rota ou por transportadora.')
+    })[d]?.();
+  });
+})();
+
+})();
+</script>
+</body>
+</html>
